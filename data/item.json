@@ -1,0 +1,27 @@
+{
+  "name": "Sample Tee",
+  "description_html": "<p>Ultra\u2011soft cotton tee. Available in sizes XS\u20133XL.</p>",
+  "image_url": "",
+  "default_price_money": {
+    "amount": 2500,
+    "currency": "USD"
+  },
+  "variations": [
+    {
+      "id": "SIZE_S",
+      "name": "Small",
+      "price_money": {
+        "amount": 2500,
+        "currency": "USD"
+      }
+    },
+    {
+      "id": "SIZE_2XL",
+      "name": "2XL",
+      "price_money": {
+        "amount": 2800,
+        "currency": "USD"
+      }
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shop • Single Item</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="description" content="One‑item shop powered by Square." />
+  <link rel="icon" href="data:,">
+  <style>
+    .prose { max-width: 70ch; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <header class="sticky top-0 bg-white/80 backdrop-blur border-b">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+      <h1 class="text-xl font-bold">Your Brand</h1>
+      <a href="#buy" class="text-sm underline">Buy</a>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-10 grid md:grid-cols-2 gap-8 items-start">
+    <div id="imageWrap" class="aspect-square bg-white rounded-2xl shadow p-3 flex items-center justify-center">
+      <img id="itemImage" src="" alt="Product image" class="w-full h-full object-contain rounded-xl hidden">
+      <div id="imgFallback" class="text-center text-gray-400">Product image</div>
+    </div>
+
+    <section>
+      <h2 id="itemName" class="text-3xl font-semibold mb-2">Loading…</h2>
+      <p id="itemPrice" class="text-xl font-medium text-gray-700 mb-4"></p>
+      <div id="optionsWrap" class="mb-4 hidden">
+        <label class="block text-sm mb-1" for="variationSelect">Choose an option</label>
+        <select id="variationSelect" class="w-full border rounded-lg px-3 py-2"></select>
+      </div>
+      <article id="itemDesc" class="prose prose-slate mb-6"></article>
+
+      <div class="flex items-center gap-3" id="buy">
+        <label for="qty" class="text-sm">Qty</label>
+        <input id="qty" type="number" min="1" value="1" class="w-20 border rounded-lg px-3 py-2" />
+        <a id="buyBtn" href="#" target="_blank" rel="noopener"
+           class="inline-flex items-center justify-center rounded-2xl shadow px-5 py-3 bg-black text-white font-medium hover:opacity-90">
+          Checkout with Square
+        </a>
+      </div>
+
+      <p class="text-xs text-gray-500 mt-3">Secure checkout is hosted by Square. Pricing, tax, and availability are controlled in your Square Dashboard.</p>
+    </section>
+  </main>
+
+  <footer class="border-t py-10 text-center text-sm text-gray-500">
+    <p>&copy; <span id="year"></span> Your Brand</p>
+  </footer>
+
+  <script>
+    // ---- Configuration ------------------------------------------------------
+    // Set this to your Square Payment Link (created in Square Dashboard).
+    // The link can represent a single item that includes selectable variations.
+    const SQUARE_PAYMENT_LINK = "https://square.link/u/REPLACE_WITH_YOUR_PAYMENT_LINK";
+    // Optional: If you wire up the GitHub Action, this JSON will be auto-updated.
+    const DATA_URL = "./data/item.json";
+
+    // ---- App logic ----------------------------------------------------------
+    const fmtMoney = (amount, currency) => {
+      try {
+        return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount/100);
+      } catch(_) {
+        return `$${(amount/100).toFixed(2)}`;
+      }
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    async function load() {
+      el("year").textContent = new Date().getFullYear();
+
+      // Load product data if present; otherwise show a simple fallback.
+      let data = null;
+      try {
+        const r = await fetch(DATA_URL, { cache: "no-store" });
+        if (r.ok) data = await r.json();
+      } catch (_) {}
+
+      if (!data) {
+        data = {
+          name: "Your Item Name",
+          description_html: "<p>Describe your item here. This section can include <strong>bold</strong> text and lists.</p>",
+          image_url: "",
+          default_price_money: { amount: 2000, currency: "USD" },
+          variations: [] // optional
+        };
+      }
+
+      // Populate UI
+      el("itemName").textContent = data.name || "Item";
+      el("itemDesc").innerHTML = data.description_html || "";
+      if (data.image_url) {
+        el("itemImage").src = data.image_url;
+        el("itemImage").classList.remove("hidden");
+        el("imgFallback").classList.add("hidden");
+      }
+
+      // Price display: default or from first variation
+      let displayPrice = data.default_price_money;
+      if (!displayPrice && data.variations && data.variations.length) {
+        const first = data.variations[0];
+        displayPrice = first.price_money;
+      }
+      if (displayPrice) {
+        el("itemPrice").textContent = fmtMoney(displayPrice.amount, displayPrice.currency);
+      }
+
+      // Variations (optional informational only — selection happens on Square-hosted page)
+      if (data.variations && data.variations.length) {
+        const sel = el("variationSelect");
+        data.variations.forEach(v => {
+          const opt = document.createElement("option");
+          opt.value = v.id || v.name;
+          opt.textContent = v.name + (v.price_money ? ` — ${fmtMoney(v.price_money.amount, v.price_money.currency)}` : "");
+          sel.appendChild(opt);
+        });
+        el("optionsWrap").classList.remove("hidden");
+        sel.addEventListener("change", () => {
+          const v = data.variations.find(x => (x.id || x.name) === sel.value);
+          if (v && v.price_money) {
+            el("itemPrice").textContent = fmtMoney(v.price_money.amount, v.price_money.currency);
+          }
+        });
+      }
+
+      // Checkout button: opens Square Payment Link in a new tab.
+      const qtyInput = el("qty");
+      const btn = el("buyBtn");
+      const buildLink = () => {
+        // Some Square Payment Links accept quantity via ?quantity=; if not supported, Square page lets customers change qty.
+        const q = Math.max(1, parseInt(qtyInput.value || "1", 10));
+        let url = SQUARE_PAYMENT_LINK;
+        try {
+          const u = new URL(url);
+          // Append quantity if not already present
+          if (!u.searchParams.has("quantity")) u.searchParams.set("quantity", String(q));
+          url = u.toString();
+        } catch (_) {}
+        return url;
+      };
+      btn.addEventListener("click", (e) => {
+        btn.href = buildLink();
+      });
+    }
+
+    load();
+  </script>
+</body>
+</html>
